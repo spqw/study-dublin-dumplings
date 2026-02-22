@@ -4,6 +4,8 @@ import { Player } from './player';
 import { DublinCity } from './dublin';
 import { DumplingManager } from './dumplings';
 import { InputManager } from './input';
+import { ScoringSystem } from './scoring';
+import { HUD } from './hud';
 
 // Setup renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -27,10 +29,11 @@ const dublin = new DublinCity(scene);
 const player = new Player(scene);
 const dumplingManager = new DumplingManager(scene);
 const input = new InputManager();
+const scoring = new ScoringSystem();
+const hud = new HUD();
 
-// Score
-let score = 0;
-const scoreEl = document.getElementById('count')!;
+// Initialize HUD with saved high score
+hud.updateHighScore(scoring.highScore);
 
 // Clock
 const clock = new THREE.Clock();
@@ -38,6 +41,9 @@ const clock = new THREE.Clock();
 // Camera offset from player
 const cameraOffset = new THREE.Vector3(0, 12, 18);
 const cameraLookOffset = new THREE.Vector3(0, 2, 0);
+
+// Suppress unused variable warning — dublin is constructed for side effects
+void dublin;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -50,12 +56,27 @@ function animate() {
   // Update dumplings
   dumplingManager.update(delta);
 
-  // Check dumpling collection
+  // Update scoring timers
+  scoring.update(delta);
+
+  // Check dumpling collection — now returns rich info per dumpling
   const collected = dumplingManager.checkCollection(player.position, 2.5);
-  if (collected > 0) {
-    score += collected;
-    scoreEl.textContent = String(score);
+  for (const c of collected) {
+    const { earned, multiplier } = scoring.addCollection(c.points);
+
+    // Show floating score text at the dumpling's world position
+    hud.showFloatingScore(c.worldPosition, camera, earned, multiplier, c.type);
+
+    // Pulse combo display on each collection
+    if (multiplier >= 2) {
+      hud.pulseCombo();
+    }
   }
+
+  // Update HUD every frame
+  hud.updateScore(scoring.score);
+  hud.updateHighScore(scoring.highScore);
+  hud.updateCombo(scoring.combo, scoring.comboTimerRatio);
 
   // Smooth camera follow
   const targetCamPos = player.position.clone().add(cameraOffset);
